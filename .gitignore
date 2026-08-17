@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/lib/generated/prisma
+
+# archivos locales de asistentes de IA (settings de usuario, skills de
+# referencia que instaló `prisma init`) — no son parte de la app
+.claude/
+.agents/
+.windsurf/
+skills-lock.json

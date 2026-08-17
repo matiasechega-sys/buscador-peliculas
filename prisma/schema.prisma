@@ -1,0 +1,55 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  passwordHash String
+  createdAt    DateTime   @default(now())
+  sessions     Session[]
+  favorites    Favorite[]
+}
+
+model Session {
+  // Guardamos el hash SHA-256 del token de sesión, nunca el token
+  // en texto plano: si la base de datos se filtra, estos valores no
+  // sirven para secuestrar una sesión (hay que tener la cookie original).
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Favorite {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Id de la película en TMDB (no de nuestra base).
+  tmdbId Int
+
+  // Snapshot de los datos de TMDB al momento de favoritear, para poder
+  // mostrar "Mis favoritos" sin volver a pegarle a la API externa.
+  title       String
+  posterPath  String?
+  releaseDate String?
+  voteAverage Float?
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, tmdbId])
+  @@index([userId])
+}

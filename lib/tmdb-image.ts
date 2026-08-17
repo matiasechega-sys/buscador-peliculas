@@ -19,3 +19,15 @@ export function getPosterUrl(
   if (!posterPath) return null;
   return `${TMDB_IMAGE_BASE}/${size}${posterPath}`;
 }
+
+/**
+ * Igual que getPosterUrl pero para fotos de actores (reparto). TMDB
+ * expone otro set de tamaños válidos para "profile" que para "poster".
+ */
+export function getProfileUrl(
+  profilePath: string | null,
+  size: "w45" | "w185" | "h632" | "original" = "w185"
+): string | null {
+  if (!profilePath) return null;
+  return `${TMDB_IMAGE_BASE}/${size}${profilePath}`;
+}

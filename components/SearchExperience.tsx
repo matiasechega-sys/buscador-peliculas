@@ -1,26 +1,43 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Movie } from "@/lib/tmdb";
+import type { Movie, Genre, SortOption } from "@/lib/tmdb";
 import MovieGrid, { type SearchStatus } from "@/components/MovieGrid";
+import FilterBar from "@/components/FilterBar";
 
 const DEBOUNCE_MS = 400;
 
 export default function SearchExperience() {
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<SearchStatus>("idle");
+  const [status, setStatus] = useState<SearchStatus>("loading");
   const [movies, setMovies] = useState<Movie[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Filtros de exploración (género/orden/año): solo aplican cuando no
+  // hay texto en el buscador, TMDB no soporta combinarlos con
+  // /search/movie.
+  const [genres, setGenres] = useState<Genre[]>([]);
+  const [selectedGenre, setSelectedGenre] = useState<number | null>(null);
+  const [sortBy, setSortBy] = useState<SortOption>("popularity");
+  const [year, setYear] = useState("");
+
   const trimmedQuery = query.trim();
+  const isSearching = trimmedQuery.length > 0;
+
+  // Géneros para la barra de filtros: se cargan una sola vez al montar.
+  useEffect(() => {
+    fetch("/api/genres")
+      .then((res) => res.json())
+      .then((data: { genres: Genre[] }) => setGenres(data.genres ?? []))
+      .catch((error) =>
+        console.error("No se pudieron cargar los géneros:", error)
+      );
+  }, []);
 
   useEffect(() => {
-    // Input vacío: no hay nada que sincronizar con el exterior (no
-    // llamamos a la API), así que no seteamos estado acá — el estado
-    // "idle" se calcula directo en el render, más abajo.
-    if (!trimmedQuery) {
-      return;
-    }
+    const url = isSearching
+      ? `/api/search?q=${encodeURIComponent(trimmedQuery)}`
+      : `/api/movies?${buildDiscoverParams({ selectedGenre, sortBy, year })}`;
 
     // Mostramos el loading ya, no recién cuando termine el debounce:
     // así el usuario ve feedback inmediato de que algo va a pasar.
@@ -33,60 +50,101 @@ export default function SearchExperience() {
 
     const controller = new AbortController();
 
-    const timeoutId = setTimeout(async () => {
-      try {
-        const res = await fetch(
-          `/api/search?q=${encodeURIComponent(trimmedQuery)}`,
-          { signal: controller.signal }
-        );
+    // El buscador de texto lleva debounce (el usuario está tipeando,
+    // no queremos pegarle a la API en cada tecla); los filtros de
+    // exploración son clicks discretos, se piden apenas cambian.
+    const timeoutId = setTimeout(
+      async () => {
+        try {
+          const res = await fetch(url, { signal: controller.signal });
 
-        if (!res.ok) {
-          throw new Error("La búsqueda falló");
+          if (!res.ok) {
+            throw new Error(isSearching ? "La búsqueda falló" : "La carga falló");
+          }
+
+          const data: { results: Movie[] } = await res.json();
+          setMovies(data.results);
+          setStatus("success");
+        } catch (error) {
+          // Si el fetch se abortó porque el usuario siguió escribiendo
+          // o cambió un filtro, no es un error real: ignoramos esta
+          // respuesta.
+          if (error instanceof DOMException && error.name === "AbortError") {
+            return;
+          }
+          setErrorMessage(
+            isSearching
+              ? "No se pudo completar la búsqueda. Revisá tu conexión e intentá de nuevo."
+              : "No se pudieron cargar las películas. Revisá tu conexión e intentá de nuevo."
+          );
+          setStatus("error");
         }
+      },
+      isSearching ? DEBOUNCE_MS : 0
+    );
 
-        const data: { results: Movie[] } = await res.json();
-        setMovies(data.results);
-        setStatus("success");
-      } catch (error) {
-        // Si el fetch se abortó porque el usuario siguió escribiendo,
-        // no es un error real: simplemente ignoramos esta respuesta.
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return;
-        }
-        setErrorMessage(
-          "No se pudo completar la búsqueda. Revisá tu conexión e intentá de nuevo."
-        );
-        setStatus("error");
-      }
-    }, DEBOUNCE_MS);
-
-    // React ejecuta esta función de limpieza antes de la próxima
-    // vez que corra el efecto (o sea, en cada tecla nueva) y al
-    // desmontar el componente. Cancela el timer y la request en curso.
+    // React ejecuta esta función de limpieza antes de la próxima vez
+    // que corra el efecto (nueva tecla, nuevo filtro) y al desmontar
+    // el componente. Cancela el timer y la request en curso.
     return () => {
       clearTimeout(loadingTimeoutId);
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [trimmedQuery]);
+  }, [trimmedQuery, isSearching, selectedGenre, sortBy, year]);
 
-  // Con el input vacío mostramos "idle" y ninguna película, sin
-  // importar qué haya quedado guardado en `status`/`movies` de una
-  // búsqueda anterior (se recalcula solo, no hace falta "limpiarlo").
-  const effectiveStatus: SearchStatus = trimmedQuery ? status : "idle";
-  const effectiveMovies = trimmedQuery ? movies : [];
+  const emptyMessage = isSearching
+    ? `No se encontraron películas para "${trimmedQuery}".`
+    : "No se encontraron películas con estos filtros.";
 
   return (
     <div className="flex flex-col gap-6">
       <SearchBar value={query} onChange={setQuery} />
+
+      {/* Los filtros no aplican durante una búsqueda de texto (TMDB no
+          lo soporta): los ocultamos en vez de mostrarlos deshabilitados,
+          para no confundir con controles que no hacen nada. Se
+          restauran, con lo que el usuario ya tenía elegido, apenas
+          borra el texto. */}
+      {!isSearching && (
+        <FilterBar
+          genres={genres}
+          selectedGenre={selectedGenre}
+          onSelectGenre={setSelectedGenre}
+          sortBy={sortBy}
+          onSortChange={setSortBy}
+          year={year}
+          onYearChange={setYear}
+        />
+      )}
+
       <MovieGrid
-        status={effectiveStatus}
-        movies={effectiveMovies}
-        query={trimmedQuery}
+        status={status}
+        movies={movies}
         errorMessage={errorMessage}
+        emptyMessage={emptyMessage}
       />
     </div>
   );
+}
+
+function buildDiscoverParams({
+  selectedGenre,
+  sortBy,
+  year,
+}: {
+  selectedGenre: number | null;
+  sortBy: SortOption;
+  year: string;
+}): string {
+  const params = new URLSearchParams({ sort: sortBy });
+  if (selectedGenre !== null) {
+    params.set("genre", String(selectedGenre));
+  }
+  if (year) {
+    params.set("year", year);
+  }
+  return params.toString();
 }
 
 function SearchBar({

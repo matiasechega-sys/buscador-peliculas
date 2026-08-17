@@ -1,28 +1,25 @@
 import type { Movie } from "@/lib/tmdb";
-import MovieCard from "./MovieCard";
+import MovieCardGrid from "./MovieCardGrid";
 
-export type SearchStatus = "idle" | "loading" | "error" | "success";
+export type SearchStatus = "loading" | "error" | "success";
 
 interface MovieGridProps {
   status: SearchStatus;
   movies: Movie[];
-  query: string;
   errorMessage: string | null;
+  // Mensaje para cuando status === "success" pero no hay resultados.
+  // Lo arma quien use este componente (SearchExperience), porque el
+  // texto cambia según si estás buscando texto o explorando con
+  // filtros de género/año.
+  emptyMessage: string;
 }
 
 export default function MovieGrid({
   status,
   movies,
-  query,
   errorMessage,
+  emptyMessage,
 }: MovieGridProps) {
-  // Estado inicial: el usuario todavía no escribió nada.
-  if (status === "idle") {
-    return (
-      <EmptyState message="Escribí el nombre de una película para empezar a buscar." />
-    );
-  }
-
   if (status === "loading") {
     return (
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
@@ -46,20 +43,10 @@ export default function MovieGrid({
 
   // status === "success" pero sin resultados.
   if (movies.length === 0) {
-    return (
-      <EmptyState
-        message={`No se encontraron películas para "${query}".`}
-      />
-    );
+    return <EmptyState message={emptyMessage} />;
   }
 
-  return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-      {movies.map((movie) => (
-        <MovieCard key={movie.id} movie={movie} />
-      ))}
-    </div>
-  );
+  return <MovieCardGrid movies={movies} />;
 }
 
 function EmptyState({

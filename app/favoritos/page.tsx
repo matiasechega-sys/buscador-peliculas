@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import MovieCard from "@/components/MovieCard";
+import MovieCardGrid from "@/components/MovieCardGrid";
 import type { Movie } from "@/lib/tmdb";
 
 export const metadata: Metadata = {
@@ -62,11 +62,7 @@ export default async function FavoritosPage() {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {movies.map((movie) => (
-            <MovieCard key={movie.id} movie={movie} />
-          ))}
-        </div>
+        <MovieCardGrid movies={movies} />
       )}
     </main>
   );

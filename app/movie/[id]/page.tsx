@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getMovieDetails } from "@/lib/tmdb";
+import { getMovieDetails, getMovieTrailer, getMovieCredits } from "@/lib/tmdb";
 import { getPosterUrl } from "@/lib/tmdb-image";
 import FavoriteButton from "@/components/FavoriteButton";
+import TrailerButton from "@/components/TrailerButton";
+import CastList from "@/components/CastList";
 
 // generateMetadata corre en el servidor y puede usar los mismos datos
 // que la página: así la pestaña del navegador y las previews de
@@ -34,9 +36,16 @@ export default async function MovieDetailPage({
 
   // Si TMDB respondió 404 (id inexistente), renderizamos el
   // not-found.tsx de esta misma carpeta en vez de romper la página.
+  // Chequeamos esto antes de pedir tráiler/reparto: si el id no
+  // existe, esos otros endpoints de TMDB también fallarían.
   if (!movie) {
     notFound();
   }
+
+  const [trailer, credits] = await Promise.all([
+    getMovieTrailer(id),
+    getMovieCredits(id),
+  ]);
 
   const posterUrl = getPosterUrl(movie.poster_path, "w500");
   const year = movie.release_date ? movie.release_date.slice(0, 4) : "—";
@@ -99,6 +108,15 @@ export default async function MovieDetailPage({
             ))}
           </div>
 
+          {credits.director && (
+            <p className="text-sm text-muted-foreground">
+              Dirigida por{" "}
+              <span className="text-foreground">{credits.director}</span>
+            </p>
+          )}
+
+          <TrailerButton trailerKey={trailer?.key ?? null} />
+
           <div>
             <h2 className="mb-1 text-sm font-semibold text-foreground">
               Sinopsis
@@ -109,6 +127,8 @@ export default async function MovieDetailPage({
           </div>
         </div>
       </div>
+
+      <CastList cast={credits.cast} />
     </main>
   );
 }
